@@ -15,6 +15,21 @@ window.SAILED = {
   tiles: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
   tileAttribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors',
 
+  // Satellite: EOxCloudless Sentinel-2 cloud-free mosaic from EOX's free public WMTS endpoint.
+  // LICENCE, per EOX's FAQ and licence summary (cloudless.eox.at/documentation/faq and /license,
+  // read 01/12/2026):
+  //   2025 layer (s2cloudless-2025_3857): CC BY-NC-SA 4.0. Free for NON-COMMERCIAL use, education
+  //     included. EOX bans commercial apps from pulling 2018+ layers off the public endpoint.
+  //   2016 layer (s2cloudless_3857): CC BY 4.0, public endpoint allowed for any app, commercial
+  //     included, at reasonable traffic.
+  // Default is 2025 because it looks far better (compared side by side 01/12/2026: the 2016 mosaic
+  // shows circular scene patches over open water off Scilly and the Caribbean; 2025 blends them).
+  // BEFORE ANY PAID OR COMMERCIAL USE (e.g. a paid SeaBot course) set satYear to 2016, or buy a
+  // licence from EOX. The credit must stay visible in the map (Leaflet's attribution control).
+  // 10 m pixels, so native to about zoom 14; above that tiles are upscaled.
+  satYear: 2025,
+  satMaxNativeZoom: 14,
+
   // Place search: Nominatim. Policy (operations.osmfoundation.org/policies/nominatim, read
   // 01/12/2026): user-triggered searches only, no autocomplete, at most 1 request a second across
   // the whole app, attribution shown. The phone page searches only on Find/Enter, throttles to one
@@ -24,6 +39,17 @@ window.SAILED = {
   maxPlace: 40,
   maxStory: 160,
 };
+
+// Satellite tile URL and credit, built from satYear.
+(function (C) {
+  var layer = C.satYear === 2016 ? 's2cloudless_3857' : 's2cloudless-' + C.satYear + '_3857';
+  var lic = C.satYear === 2016
+    ? '<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>'
+    : '<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener">CC BY-NC-SA 4.0</a>';
+  C.satTiles = 'https://tiles.maps.eox.at/wmts/1.0.0/' + layer + '/default/g/{z}/{y}/{x}.jpg';
+  C.satAttribution = '<a href="https://cloudless.eox.at" target="_blank" rel="noopener">EOxCloudless</a> by EOX IT Services GmbH' +
+    ' (Contains modified Copernicus Sentinel data ' + C.satYear + '), ' + lic;
+})(window.SAILED);
 
 window.SAILED.topic = function (s) { return window.SAILED.topicPrefix + s; };
 

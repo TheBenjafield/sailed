@@ -13,8 +13,9 @@
   html, body { margin: 0; height: 100%; overflow: hidden; background: #d9dfdc; color: var(--ink);
     font-family: Bahnschrift, "DIN Alternate", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }
   #map { position: fixed; inset: 0; background: #cfd9d8; }
-  /* Muted chart look so the flags carry the colour. */
-  .leaflet-tile-pane { filter: saturate(.78) contrast(1.06); }
+  /* Satellite: a touch of contrast; flags get a white halo so the dark staff reads on dark sea. */
+  .leaflet-tile-pane { filter: contrast(1.06) saturate(1.05); }
+  .flag svg { filter: drop-shadow(0 0 1.2px #fff) drop-shadow(0 0 1.2px #fff); }
   .leaflet-container { font: inherit; }
   .leaflet-control-attribution { font-size: 12px; }
 
@@ -157,7 +158,7 @@
   // ---- Map ----
   var map = L.map('map', { zoomControl: false, worldCopyJump: true, zoomSnap: 0.25, zoomDelta: 0.5 })
     .setView([38, -18], 2.75);
-  L.tileLayer(C.tiles, { maxZoom: 17, attribution: C.tileAttribution }).addTo(map);
+  L.tileLayer(C.satTiles, { maxZoom: 17, maxNativeZoom: C.satMaxNativeZoom, attribution: C.satAttribution }).addTo(map);
 
   // ---- Sailors ----
   var HKEY = 'sailed-hidden-' + S;
@@ -285,7 +286,7 @@
       });
       if (s.line) { map.removeLayer(s.line); s.line = null; }
       if (isCur && sub === 2) {
-        s.line = L.polyline([[s.b.la, s.b.lo], [s.w.la, s.w.lo]], { color: '#14202b', weight: 3, opacity: .7, dashArray: '2 10', lineCap: 'round' }).addTo(map);
+        s.line = L.polyline([[s.b.la, s.b.lo], [s.w.la, s.w.lo]], { color: '#ffffff', weight: 4, opacity: .9, dashArray: '2 12', lineCap: 'round' }).addTo(map);
       }
     });
   }

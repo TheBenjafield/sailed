@@ -54,6 +54,9 @@
   .flag-icon { background: none; border: 0; }
   .flag { filter: drop-shadow(0 1px 1px rgba(0,0,0,.25)); }
   .flag.faint { opacity: .45; }
+  .flag svg { filter: drop-shadow(0 0 1.2px #fff) drop-shadow(0 0 1.2px #fff); }
+  .swap { font-size: 14px; padding: 8px 12px; border-radius: 8px; background: var(--card); color: var(--ink);
+    border: 1.5px solid rgba(0,0,0,.25); box-shadow: 0 1px 4px rgba(0,0,0,.2); }
 </style>
 </head>
 <body>
@@ -130,7 +133,24 @@
   function initMap() {
     map = L.map('map', { worldCopyJump: true, tapTolerance: 20 }).setView([46, -12], 2);
     map.attributionControl.setPrefix(false); // keeps the OSM credit on one line on a phone
-    L.tileLayer(C.tiles, { maxZoom: 17, attribution: C.tileAttribution + ' &middot; Search: Nominatim' }).addTo(map);
+    // Map by default (labels help people find a place); one tap swaps to satellite.
+    var road = L.tileLayer(C.tiles, { maxZoom: 17, attribution: C.tileAttribution + ' &middot; Search: Nominatim' });
+    var sat = L.tileLayer(C.satTiles, { maxZoom: 17, maxNativeZoom: C.satMaxNativeZoom, attribution: C.satAttribution + ' &middot; Search: Nominatim' });
+    road.addTo(map);
+    var Swap = L.Control.extend({
+      options: { position: 'topright' },
+      onAdd: function () {
+        var b = L.DomUtil.create('button', 'swap');
+        b.type = 'button'; b.textContent = 'Satellite';
+        L.DomEvent.disableClickPropagation(b);
+        L.DomEvent.on(b, 'click', function () {
+          if (map.hasLayer(road)) { map.removeLayer(road); sat.addTo(map); b.textContent = 'Map'; }
+          else { map.removeLayer(sat); road.addTo(map); b.textContent = 'Satellite'; }
+        });
+        return b;
+      }
+    });
+    map.addControl(new Swap());
     map.on('click', function (e) { setFlag(e.latlng); hint('Flag planted. Tap again to move it.', true); });
   }
 

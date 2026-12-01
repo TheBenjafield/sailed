@@ -40,7 +40,16 @@ Static files only, served by GitHub Pages from `main`. No build step.
 - **Map: [OpenStreetMap](https://www.openstreetmap.org) standard tiles** under the
   [tile usage policy](https://operations.osmfoundation.org/policies/tiles/): the exact HTTPS URL, visible
   attribution, the browser's own User-Agent and Referer (the pages set a normal Referrer-Policy, never a
-  restrictive one), no prefetching. The screen mutes the tiles with a CSS filter so the flags carry the colour.
+  restrictive one), no prefetching. Used on the phone page.
+- **Satellite: [EOxCloudless](https://cloudless.eox.at) Sentinel-2 cloud-free mosaic**, EOX's free public
+  WMTS endpoint. The screen uses it; the phone opens on the street map (labels help people find a place)
+  with a Satellite button. **Licence (EOX FAQ and licence summary, read 01/12/2026):** the 2025 layer is
+  CC BY-NC-SA 4.0, free for non-commercial use including education, and EOX bans commercial apps from
+  pulling 2018+ layers off the public endpoint; the 2016 layer is CC BY 4.0 and allowed for any use at
+  reasonable traffic. **Default `satYear: 2025`** because 2016 shows circular scene patches over open water
+  (compared side by side off Scilly and the Caribbean). **Before any paid or commercial use, such as a paid
+  course, set `satYear: 2016` in `config.js`** (one line) or buy a licence. The credit must stay visible on
+  the map; Leaflet's attribution control carries it. 10 m pixels, native to about zoom 14.
 - **Search: [Nominatim](https://nominatim.org)** under its
   [usage policy](https://operations.osmfoundation.org/policies/nominatim/): searches only when the person
   presses Find or Enter (no autocomplete, which the policy bans), one search per 1.5 s per phone, repeats
