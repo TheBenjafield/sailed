@@ -8,7 +8,7 @@ Live: <https://thebenjafield.github.io/sailed/>
 
 | File | What |
 |---|---|
-| `index.html` | The phone page (what the QR code opens). Two steps, best then worst; search or tap to plant a flag. |
+| `index.html` | The phone page (what the QR code opens). Pick the Best or Worst flag, tap the map (or search) to plant it, type its words under the map; tap a planted flag to edit it; one Send. |
 | `present.html` | The big screen: QR code, live count, flags dropping in, then the guessing game and the whole chart. |
 | `config.js` | Every outside service in one place (relay, map tiles, place search) and the text limits. |
 | `flags.js` | The two markers: green rectangle for best, red swallowtail for worst (shape as well as colour). |
