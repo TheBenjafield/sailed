@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="theme-color" content="#f4efe4">
+<title>Where have you sailed?</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 40'%3E%3Cpath d='M5 3 H26 V16 H5 Z' fill='%230f9d67' stroke='%2314202b' stroke-width='1.5'/%3E%3Cline x1='4' y1='2' x2='4' y2='38' stroke='%2314202b' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<style>
+  :root { --ink:#14202b; --paper:#f4efe4; --card:#fffdf8; --best:#0f9d67; --worst:#d9363e; --muted:#5d6b78; --line:#d9cfbb; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--paper); color: var(--ink);
+    font-family: Bahnschrift, "DIN Alternate", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+    -webkit-text-size-adjust: 100%; }
+  main { max-width: 560px; margin: 0 auto; padding: 18px 16px calc(28px + env(safe-area-inset-bottom)); }
+  h1 { font-size: 29px; line-height: 1.08; margin: 6px 0 8px; letter-spacing: -0.01em; }
+  .lede { margin: 0 0 16px; color: var(--muted); font-size: 16px; line-height: 1.4; }
+  .step { display: flex; align-items: center; gap: 10px; margin: 4px 0 8px; font-size: 13px;
+    letter-spacing: .14em; text-transform: uppercase; font-weight: 600; color: var(--muted); }
+  .chip { display: inline-block; padding: 5px 11px 4px; border-radius: 999px; color: #fff; letter-spacing: .16em; }
+  .best .chip { background: var(--best); }
+  .worst .chip { background: var(--worst); }
+  .q { font-size: 22px; line-height: 1.2; margin: 0 0 12px; font-weight: 600; }
+  .search { display: flex; gap: 8px; margin-bottom: 8px; }
+  input, textarea { font: inherit; font-size: 17px; width: 100%; padding: 12px; border: 1.5px solid var(--line);
+    border-radius: 10px; background: var(--card); color: var(--ink); -webkit-appearance: none; appearance: none; }
+  textarea { min-height: 92px; resize: vertical; line-height: 1.35; }
+  input:focus, textarea:focus { outline: none; border-color: var(--ink); }
+  button { font: inherit; font-size: 17px; font-weight: 600; border: 0; border-radius: 10px; padding: 14px 16px; cursor: pointer; }
+  .btn { background: var(--ink); color: #fff; width: 100%; }
+  .btn:disabled { opacity: .3; cursor: default; }
+  .ghost { background: transparent; color: var(--ink); border: 1.5px solid var(--line); }
+  .find { flex: 0 0 auto; background: var(--card); color: var(--ink); border: 1.5px solid var(--line); }
+  #map { height: 44vh; min-height: 250px; border-radius: 12px; border: 1.5px solid var(--line); margin-bottom: 6px; background: #dfe6e4; }
+  .best #map { box-shadow: inset 0 0 0 0 var(--best); }
+  .hint { font-size: 14px; color: var(--muted); margin: 0 0 6px; min-height: 1.3em; }
+  .hint.ok { color: var(--best); }
+  .worst .hint.ok { color: var(--worst); }
+  label { display: block; font-size: 14px; font-weight: 600; margin: 14px 0 6px; }
+  .count { float: right; font-weight: 400; color: var(--muted); }
+  .row { display: flex; gap: 10px; margin-top: 18px; }
+  .row .ghost { flex: 0 0 32%; }
+  .msg { margin-top: 10px; font-size: 15px; color: var(--muted); min-height: 1.3em; }
+  .msg.err { color: var(--worst); }
+  .small { font-size: 13px; color: var(--muted); margin-top: 22px; line-height: 1.45; }
+  .done { text-align: center; padding-top: 14vh; }
+  .done h1 { font-size: 34px; }
+  .done .flags { display: flex; justify-content: center; gap: 18px; margin: 0 0 18px; }
+  .done .ghost { margin-top: 10px; }
+  [hidden] { display: none !important; }
+  .leaflet-container { font: inherit; }
+  .flag-icon { background: none; border: 0; }
+  .flag { filter: drop-shadow(0 1px 1px rgba(0,0,0,.25)); }
+  .flag.faint { opacity: .45; }
+</style>
+</head>
+<body>
+<main>
+  <section id="nosession" hidden>
+    <h1>Scan the code again</h1>
+    <p class="lede">This link is missing its session code. Scan the QR code on the screen.</p>
+  </section>
+
+  <section id="form" hidden>
+    <h1>Where have you sailed?</h1>
+    <p class="lede">Plant two flags: the best place you've ever sailed, and the worst. No names. The room has to guess who.</p>
+    <div id="stepwrap" class="best">
+      <div class="step"><span class="chip" id="chip">Best</span><span id="stepno">1 of 2</span></div>
+      <p class="q" id="q">The best place you've ever sailed</p>
+      <form class="search" id="searchform" autocomplete="off">
+        <input id="find" type="search" placeholder="Search a place, or tap the map" enterkeyhint="search">
+        <button class="find" id="findbtn" type="submit">Find</button>
+      </form>
+      <div id="map"></div>
+      <p class="hint" id="hint">Tap the map to plant your flag. Pinch to zoom.</p>
+      <label for="place">Where is it?</label>
+      <input id="place" maxlength="40" placeholder="e.g. Isles of Scilly">
+      <label for="story">What were you doing there? <span class="count" id="count">0/160</span></label>
+      <textarea id="story" maxlength="160"></textarea>
+      <div class="row">
+        <button class="ghost" id="back" type="button" hidden>Back</button>
+        <button class="btn" id="next" type="button" disabled>Next: the worst</button>
+      </div>
+      <div class="msg" id="msg"></div>
+    </div>
+    <p class="small">No names and no sign-up. Answers are cleared from the server after about 12 hours.</p>
+  </section>
+
+  <section id="done" class="done" hidden>
+    <div class="flags" id="doneflags"></div>
+    <h1>Sent. Keep a straight face.</h1>
+    <p class="lede">Your two flags are on the chart. When the room works out they're yours, own up and tell the story.</p>
+    <button class="ghost" id="edit" type="button">Change my answers</button>
+  </section>
+</main>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script src="config.js"></script>
+<script src="flags.js"></script>
+<script>
+(function () {
+  var C = window.SAILED, S = C.session();
+  var $ = function (id) { return document.getElementById(id); };
+  if (!S) { $('nosession').hidden = false; return; }
+
+  var KEY = 'sailed-' + S;
+  var saved = null;
+  try { saved = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
+  var state = (saved && saved.draft) || { b: {}, w: {} };
+  var id = (saved && saved.id) || (Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-4));
+  var step = 0;
+  var KINDS = ['b', 'w'];
+  var COPY = {
+    b: { chip: 'Best', no: '1 of 2', q: "The best place you've ever sailed", place: 'e.g. Isles of Scilly',
+         story: 'e.g. Delivering a yacht in flat calm, dolphins the whole way', next: 'Next: the worst' },
+    w: { chip: 'Worst', no: '2 of 2', q: "The worst place you've ever sailed", place: 'e.g. Bay of Biscay',
+         story: 'e.g. January crossing, everyone sick but me', next: 'Send my flags' }
+  };
+
+  function persist(sent) {
+    try { localStorage.setItem(KEY, JSON.stringify({ id: id, draft: state, sent: !!sent })); } catch (e) {}
+  }
+
+  var map = null, marker = null, ghost = null;
+
+  function wrapLng(lng) { return ((lng + 180) % 360 + 360) % 360 - 180; }
+
+  function initMap() {
+    map = L.map('map', { worldCopyJump: true, tapTolerance: 20 }).setView([46, -12], 2);
+    map.attributionControl.setPrefix(false); // keeps the OSM credit on one line on a phone
+    L.tileLayer(C.tiles, { maxZoom: 17, attribution: C.tileAttribution + ' &middot; Search: Nominatim' }).addTo(map);
+    map.on('click', function (e) { setFlag(e.latlng); hint('Flag planted. Tap again to move it.', true); });
+  }
+
+  function hint(t, ok) { var h = $('hint'); h.textContent = t; h.className = 'hint' + (ok ? ' ok' : ''); }
+
+  function setFlag(ll) {
+    var k = KINDS[step];
+    state[k].la = +(+ll.lat).toFixed(3);
+    state[k].lo = +wrapLng(+ll.lng).toFixed(3);
+    drawFlags();
+    validate();
+    persist(false);
+  }
+
+  function drawFlags() {
+    var k = KINDS[step], other = KINDS[1 - step];
+    if (marker) { map.removeLayer(marker); marker = null; }
+    if (ghost) { map.removeLayer(ghost); ghost = null; }
+    if (state[other].la != null) {
+      ghost = L.marker([state[other].la, state[other].lo], { icon: flagIcon(other, { size: 30, cls: 'faint' }), interactive: false, keyboard: false }).addTo(map);
+    }
+    if (state[k].la != null) {
+      marker = L.marker([state[k].la, state[k].lo], { icon: flagIcon(k, { size: 44 }), interactive: false, keyboard: false }).addTo(map);
+    }
+  }
+
+  function validate() {
+    var k = KINDS[step];
+    var ok = state[k].la != null && (state[k].t || '').trim().length >= 2;
+    $('next').disabled = !ok;
+  }
+
+  function render() {
+    var k = KINDS[step], c = COPY[k];
+    $('stepwrap').className = k === 'b' ? 'best' : 'worst';
+    $('chip').textContent = c.chip;
+    $('stepno').textContent = c.no;
+    $('q').textContent = c.q;
+    $('place').placeholder = c.place;
+    $('story').placeholder = c.story;
+    $('place').value = state[k].p || '';
+    $('story').value = state[k].t || '';
+    $('count').textContent = ($('story').value.length) + '/' + C.maxStory;
+    $('next').textContent = c.next;
+    $('back').hidden = step === 0;
+    $('find').value = '';
+    $('msg').textContent = ''; $('msg').className = 'msg';
+    hint(state[k].la != null ? 'Flag planted. Tap the map to move it.' : 'Tap the map to plant your flag. Pinch to zoom.', state[k].la != null);
+    drawFlags();
+    if (state[k].la != null) map.setView([state[k].la, state[k].lo], Math.max(map.getZoom(), 5));
+    else if (step === 1) map.setView([state.b.la != null ? state.b.la : 46, state.b.lo != null ? state.b.lo : -12], 3); // zoom back out to look for the worst
+    validate();
+    window.scrollTo(0, 0);
+  }
+
+  // Search: on Find or Enter only (no autocomplete, per the Nominatim policy), one per 1.5 s, repeats cached.
+  var lastSearch = 0, cache = {};
+  function search(ev) {
+    if (ev) ev.preventDefault();
+    var q = $('find').value.trim();
+    if (!q) return;
+    var now = Date.now();
+    if (now - lastSearch < 1500) { hint('One moment...'); return; }
+    lastSearch = now;
+    $('find').blur();
+    hint('Searching...');
+    var got = cache[q] ? Promise.resolve(cache[q]) :
+      fetch(C.search + '?format=jsonv2&limit=1&accept-language=en&q=' + encodeURIComponent(q))
+        .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+        .then(function (j) { cache[q] = j; return j; });
+    got.then(function (r) {
+      if (!r || !r.length) { hint('No match. Try another name, or tap the map.'); return; }
+      var hit = r[0], ll = L.latLng(+hit.lat, +hit.lon);
+      if (hit.boundingbox) {
+        var bb = hit.boundingbox.map(Number);
+        map.fitBounds([[bb[0], bb[2]], [bb[1], bb[3]]], { maxZoom: 10, padding: [20, 20] });
+      } else { map.setView(ll, 9); }
+      setFlag(ll);
+      var k = KINDS[step];
+      if (!state[k].p || state[k].auto) {
+        state[k].p = String(hit.name || String(hit.display_name || '').split(',')[0] || q).slice(0, C.maxPlace);
+        state[k].auto = true;
+        $('place').value = state[k].p;
+        persist(false);
+      }
+      hint('Flag planted. Tap the map to move it.', true);
+    }).catch(function () { hint("Search didn't work. Tap the map instead."); });
+  }
+
+  function clean(x) {
+    return { la: x.la, lo: x.lo, p: String(x.p || '').trim().slice(0, C.maxPlace), t: String(x.t || '').trim().slice(0, C.maxStory) };
+  }
+
+  function send() {
+    var body = JSON.stringify({ v: 1, id: id, ts: Date.now(), b: clean(state.b), w: clean(state.w) });
+    $('next').disabled = true;
+    $('msg').className = 'msg'; $('msg').textContent = 'Sending...';
+    fetch(C.relay + '/' + C.topic(S), { method: 'POST', body: body })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); })
+      .then(function () { persist(true); showDone(); })
+      .catch(function () {
+        $('msg').className = 'msg err';
+        $('msg').textContent = "That didn't send. Check your signal and try again.";
+        $('next').disabled = false;
+      });
+  }
+
+  function showForm() {
+    $('done').hidden = true; $('form').hidden = false;
+    if (!map) initMap(); else map.invalidateSize();
+    step = 0; render();
+  }
+
+  function showDone() {
+    $('form').hidden = true; $('done').hidden = false;
+    $('doneflags').innerHTML = flagIcon('b', { size: 64 }).options.html + flagIcon('w', { size: 64 }).options.html;
+    window.scrollTo(0, 0);
+  }
+
+  $('searchform').addEventListener('submit', search);
+  $('place').addEventListener('input', function () { var k = KINDS[step]; state[k].p = this.value; state[k].auto = false; persist(false); });
+  $('story').addEventListener('input', function () {
+    var k = KINDS[step]; state[k].t = this.value;
+    $('count').textContent = this.value.length + '/' + C.maxStory;
+    validate(); persist(false);
+  });
+  $('next').addEventListener('click', function () { if (step === 0) { step = 1; render(); } else { send(); } });
+  $('back').addEventListener('click', function () { step = 0; render(); });
+  $('edit').addEventListener('click', showForm);
+
+  if (saved && saved.sent) showDone(); else showForm();
+})();
+</script>
+</body>
+</html>

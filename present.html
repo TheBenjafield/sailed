@@ -1,0 +1,461 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Where have you sailed? (screen)</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 40'%3E%3Cpath d='M5 3 H26 L19 9.5 L26 16 H5 Z' fill='%23d9363e' stroke='%2314202b' stroke-width='1.5'/%3E%3Cline x1='4' y1='2' x2='4' y2='38' stroke='%2314202b' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<style>
+  :root { --ink:#14202b; --paper:#f4efe4; --card:#fffdf8; --best:#0f9d67; --worst:#d9363e; --muted:#5d6b78; --line:#d9cfbb; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #d9dfdc; color: var(--ink);
+    font-family: Bahnschrift, "DIN Alternate", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }
+  #map { position: fixed; inset: 0; background: #cfd9d8; }
+  /* Muted chart look so the flags carry the colour. */
+  .leaflet-tile-pane { filter: saturate(.78) contrast(1.06); }
+  .leaflet-container { font: inherit; }
+  .leaflet-control-attribution { font-size: 12px; }
+
+  .panel { position: fixed; z-index: 500; background: rgba(255,253,248,.94); border-radius: 18px;
+    box-shadow: 0 10px 40px rgba(20,32,43,.18), 0 1px 0 rgba(20,32,43,.06); backdrop-filter: blur(4px); }
+
+  .title { top: 28px; left: 28px; padding: 24px 30px 24px; max-width: min(46vw, 760px);
+    transition: opacity .5s, transform .5s; }
+  .title .kicker { font-size: clamp(13px, 1vw, 18px); letter-spacing: .22em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+  .title h1 { margin: 8px 0 10px; font-size: clamp(38px, 4.6vw, 88px); line-height: .98; letter-spacing: -.02em; }
+  .title p { margin: 0; font-size: clamp(17px, 1.45vw, 28px); line-height: 1.3; color: #33414e; }
+  .legend { display: flex; gap: 26px; margin-top: 16px; font-size: clamp(15px, 1.15vw, 22px); font-weight: 600; }
+  .legend span { display: inline-flex; align-items: center; gap: 8px; }
+  .legend .flag { display: inline-block; }
+
+  .qr { top: 28px; right: 28px; padding: 26px 26px 22px; width: min(30vw, 46vh); text-align: center;
+    transition: opacity .5s, transform .5s; }
+  .qr #qrbox { width: 100%; aspect-ratio: 1; background: #fff; padding: 12px; border-radius: 10px; }
+  .qr #qrbox svg { width: 100%; height: 100%; display: block; }
+  .qr .scan { margin: 16px 0 4px; font-size: clamp(20px, 1.8vw, 34px); font-weight: 700; line-height: 1.1; }
+  .qr .count { font-size: clamp(16px, 1.3vw, 24px); color: var(--muted); }
+  .qr .count b { color: var(--ink); font-size: 1.5em; }
+  .qr .url { margin-top: 10px; font-size: clamp(11px, .8vw, 14px); color: var(--muted); word-break: break-all; }
+
+  .card { left: 28px; bottom: 40px; width: min(44vw, 820px); padding: 26px 32px 28px;
+    transition: opacity .45s, transform .45s; }
+  .card .kicker { font-size: clamp(13px, 1vw, 18px); letter-spacing: .22em; text-transform: uppercase; color: var(--muted); font-weight: 600; margin-bottom: 14px; }
+  .entry { border-left: 7px solid var(--best); padding: 2px 0 2px 18px; margin: 0 0 16px; transition: opacity .4s; }
+  .entry.w { border-color: var(--worst); }
+  .entry .chip { display: inline-block; font-size: clamp(12px, .9vw, 16px); letter-spacing: .2em; font-weight: 700; color: #fff;
+    background: var(--best); border-radius: 999px; padding: 5px 12px 4px; }
+  .entry.w .chip { background: var(--worst); }
+  .entry h2 { margin: 10px 0 6px; font-size: clamp(30px, 3vw, 58px); line-height: 1.02; letter-spacing: -.01em; }
+  .entry p { margin: 0; font-size: clamp(22px, 2.05vw, 40px); line-height: 1.22; color: #26333f; }
+  .entry.compact h2 { font-size: clamp(20px, 1.6vw, 30px); margin: 6px 0 2px; }
+  .entry.compact p { font-size: clamp(16px, 1.25vw, 23px); color: #4a5763; }
+  .entry.compact { opacity: .85; margin-bottom: 12px; }
+  .guess { margin-top: 6px; padding-top: 14px; border-top: 1.5px solid var(--line); }
+  .guess h3 { margin: 0; font-size: clamp(40px, 4.4vw, 84px); line-height: 1; letter-spacing: -.02em; }
+  .guess p { margin: 8px 0 0; font-size: clamp(18px, 1.5vw, 28px); color: var(--muted); }
+
+  .gone { opacity: 0 !important; pointer-events: none; transform: translateY(14px); }
+
+  .bar { position: fixed; z-index: 600; right: 24px; bottom: 34px; display: flex; gap: 8px; align-items: center;
+    transition: opacity .4s; }
+  .bar button { font: inherit; font-size: 16px; font-weight: 600; border: 0; border-radius: 10px; padding: 11px 16px; cursor: pointer;
+    background: rgba(255,253,248,.95); color: var(--ink); box-shadow: 0 2px 10px rgba(20,32,43,.18); }
+  .bar button.primary { background: var(--ink); color: #fff; font-size: 18px; padding: 13px 22px; }
+  .bar.sleep { opacity: .12; }
+  .bar.sleep:hover { opacity: 1; }
+
+  .live { position: fixed; z-index: 600; right: 30px; bottom: 10px; font-size: 12px; color: var(--muted);
+    display: flex; gap: 6px; align-items: center; }
+  .live i { width: 8px; height: 8px; border-radius: 50%; background: #c9a227; display: inline-block; }
+  .live.on i { background: var(--best); }
+  .demo { position: fixed; z-index: 600; left: 50%; top: 14px; transform: translateX(-50%); background: #c9a227; color: #fff;
+    font-weight: 700; letter-spacing: .18em; font-size: 12px; padding: 6px 12px; border-radius: 999px; }
+  .toast { position: fixed; z-index: 700; left: 50%; bottom: 110px; transform: translateX(-50%); background: var(--ink); color: #fff;
+    padding: 12px 18px; border-radius: 10px; font-size: 18px; transition: opacity .3s; }
+  .help { position: fixed; z-index: 650; right: 24px; bottom: 92px; background: rgba(255,253,248,.97); border-radius: 12px; padding: 14px 18px;
+    font-size: 15px; line-height: 1.7; box-shadow: 0 6px 24px rgba(20,32,43,.2); }
+  .help kbd { font: inherit; font-weight: 700; background: #ece5d6; border-radius: 5px; padding: 1px 7px; margin-right: 6px; }
+
+  .flag-icon { background: none; border: 0; }
+  .flag { filter: drop-shadow(0 2px 2px rgba(0,0,0,.3)); transform-origin: 14% 94%; }
+  .flag.drop { animation: drop .7s cubic-bezier(.2, 1.5, .4, 1) both; }
+  @keyframes drop { from { transform: translateY(-40px) scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }
+  .flag.hot { animation: wave 1.6s ease-in-out infinite; }
+  @keyframes wave { 0%,100% { transform: scale(1.6) rotate(0deg); } 50% { transform: scale(1.6) rotate(-4deg); } }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<section class="panel title" id="title">
+  <div class="kicker" id="tkicker">Best and worst</div>
+  <h1 id="th1">Where have you sailed?</h1>
+  <p id="tp">Scan the code and plant two flags. No names. The room has to guess who.</p>
+  <div class="legend" id="legend"></div>
+</section>
+
+<section class="panel qr" id="qr">
+  <div id="qrbox"></div>
+  <div class="scan">Scan to plant your flags</div>
+  <div class="count"><b id="count">0</b> <span id="countword">sailors in</span></div>
+  <div class="url" id="url"></div>
+</section>
+
+<section class="panel card gone" id="card">
+  <div class="kicker" id="ckicker"></div>
+  <div class="entry b" id="eb"><span class="chip">BEST</span><h2 id="ebp"></h2><p id="ebt"></p></div>
+  <div class="entry w" id="ew"><span class="chip">WORST</span><h2 id="ewp"></h2><p id="ewt"></p></div>
+  <div class="guess" id="guess"><h3>Who is it?</h3><p>Own up, then tell us the story.</p></div>
+</section>
+
+<div class="bar" id="bar"></div>
+<div class="live" id="live"><i></i><span id="livetext">connecting</span></div>
+<div class="demo" id="demo" hidden>DEMO DATA</div>
+<div class="toast gone" id="toast"></div>
+<div class="help" id="help" hidden>
+  <div><kbd>&rarr;</kbd><kbd>Space</kbd> next (clicker works)</div>
+  <div><kbd>&larr;</kbd> back</div>
+  <div><kbd>Q</kbd> show or hide the QR code</div>
+  <div><kbd>C</kbd> the whole chart</div>
+  <div><kbd>H</kbd> hide this sailor (skips it)</div>
+  <div><kbd>F</kbd> full screen</div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" crossorigin="anonymous"></script>
+<script src="config.js"></script>
+<script src="flags.js"></script>
+<script>
+(function () {
+  var C = window.SAILED;
+  var $ = function (id) { return document.getElementById(id); };
+  var params = new URLSearchParams(location.search);
+  var S = C.session();
+  if (!S) {
+    var a = 'abcdefghijkmnpqrstuvwxyz23456789', s = '';
+    for (var i = 0; i < 8; i++) s += a[Math.floor(Math.random() * a.length)];
+    S = s; params.set('s', S);
+    history.replaceState(null, '', location.pathname + '?' + params.toString());
+  }
+  var DEMO = params.has('demo');
+  var joinURL = new URL('./?s=' + S, location.href).href;
+
+  // ---- QR code ----
+  try {
+    var qr = qrcode(0, 'M'); qr.addData(joinURL); qr.make();
+    $('qrbox').innerHTML = qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
+  } catch (e) { $('qrbox').textContent = 'QR code failed to load. Share the link below.'; }
+  $('url').textContent = joinURL.replace(/^https?:\/\//, '');
+
+  $('legend').innerHTML =
+    '<span>' + flagIcon('b', { size: 30 }).options.html + 'Best</span>' +
+    '<span>' + flagIcon('w', { size: 30 }).options.html + 'Worst</span>';
+
+  // ---- Map ----
+  var map = L.map('map', { zoomControl: false, worldCopyJump: true, zoomSnap: 0.25, zoomDelta: 0.5 })
+    .setView([38, -18], 2.75);
+  L.tileLayer(C.tiles, { maxZoom: 17, attribution: C.tileAttribution }).addTo(map);
+
+  // ---- Sailors ----
+  var HKEY = 'sailed-hidden-' + S;
+  var hidden = {};
+  try { hidden = JSON.parse(localStorage.getItem(HKEY) || '{}'); } catch (e) {}
+  var sailors = {};           // id -> { id, ts, b, w, mb, mw, line }
+  var mode = 'lobby';         // lobby | game | chart
+  var order = [], idx = 0, sub = 0;
+  var showQR = true;
+
+  function txt(x, n) { return String(x == null ? '' : x).slice(0, n); }
+  function parse(raw) {
+    try {
+      var d = JSON.parse(raw);
+      if (!d || d.v !== 1 || typeof d.id !== 'string') return null;
+      var pt = function (x) {
+        if (!x) return null;
+        var la = +x.la, lo = +x.lo;
+        if (!isFinite(la) || !isFinite(lo) || Math.abs(la) > 90 || Math.abs(lo) > 180) return null;
+        return { la: la, lo: lo, p: txt(x.p, C.maxPlace).trim(), t: txt(x.t, C.maxStory).trim() };
+      };
+      var b = pt(d.b), w = pt(d.w);
+      if (!b || !w) return null;
+      return { id: d.id.slice(0, 20), ts: +d.ts || 0, b: b, w: w };
+    } catch (e) { return null; }
+  }
+
+  function visibleIds() { return Object.keys(sailors).filter(function (k) { return !hidden[k]; }); }
+
+  function updateCount() {
+    var n = visibleIds().length;
+    $('count').textContent = n;
+    $('countword').textContent = n === 1 ? 'sailor in' : 'sailors in';
+  }
+
+  function placeMarkers(s, animate) {
+    ['mb', 'mw', 'line'].forEach(function (k) { if (s[k]) { map.removeLayer(s[k]); s[k] = null; } });
+    if (hidden[s.id]) return;
+    var cls = animate ? 'drop' : '';
+    s.mb = L.marker([s.b.la, s.b.lo], { icon: flagIcon('b', { size: 46, cls: cls }), keyboard: false }).addTo(map);
+    s.mw = L.marker([s.w.la, s.w.lo], { icon: flagIcon('w', { size: 46, cls: cls }), keyboard: false }).addTo(map);
+    s.mb.on('click', function () { jumpTo(s.id); });
+    s.mw.on('click', function () { jumpTo(s.id); });
+  }
+
+  var fitTimer = null;
+  function upsert(s, animate) {
+    var old = sailors[s.id];
+    if (old && old.ts >= s.ts) return;
+    if (old) { ['mb', 'mw', 'line'].forEach(function (k) { if (old[k]) map.removeLayer(old[k]); }); }
+    sailors[s.id] = s;
+    placeMarkers(s, animate);
+    if (mode === 'game' && order.indexOf(s.id) < 0 && !hidden[s.id]) order.push(s.id);
+    updateCount();
+    if (mode === 'game') styleMarkers();
+    if (mode !== 'game') { clearTimeout(fitTimer); fitTimer = setTimeout(fitAll, 700); }
+  }
+
+  // ---- Relay: one SSE stream, replaying the topic's cache (since=all) then live ----
+  var es = null;
+  function setLive(on, text) { $('live').className = 'live' + (on ? ' on' : ''); $('livetext').textContent = text; }
+  function connect() {
+    es = new EventSource(C.relay + '/' + C.topic(S) + '/sse?since=all');
+    es.onopen = function () { setLive(true, 'live'); };
+    es.onerror = function () { setLive(false, 'reconnecting'); };
+    es.onmessage = function (e) {
+      try {
+        var ev = JSON.parse(e.data);
+        if (ev.event !== 'message' || !ev.message) return;
+        var s = parse(ev.message);
+        if (s) upsert(s, true);
+      } catch (x) {}
+    };
+  }
+
+  // ---- Views ----
+  function panelPad() {
+    var tl = [60, 110], br = [80, 70];   // top room for a flag drawn 1.6x above its point
+    if (!$('title').classList.contains('gone')) tl = [60, $('title').offsetTop + $('title').offsetHeight + 30];
+    if (!$('qr').classList.contains('gone')) br = [$('qr').offsetWidth + 70, 60];
+    if (!$('card').classList.contains('gone')) tl = [$('card').offsetLeft + $('card').offsetWidth + 50, 110];
+    // Never pad away the whole map (a small window made Leaflet compute NaN and throw).
+    var size = map.getSize();
+    var fx = Math.min(1, (size.x - 160) / Math.max(1, tl[0] + br[0]));
+    var fy = Math.min(1, (size.y - 160) / Math.max(1, tl[1] + br[1]));
+    tl = [Math.max(0, tl[0] * fx), Math.max(0, tl[1] * fy)];
+    br = [Math.max(0, br[0] * fx), Math.max(0, br[1] * fy)];
+    return { paddingTopLeft: tl, paddingBottomRight: br };
+  }
+
+  function flyBounds(pts, maxZoom, duration) {
+    var b = L.latLngBounds(pts), o = panelPad();
+    o.maxZoom = maxZoom; o.duration = duration;
+    try { map.flyToBounds(b, o); } catch (e) { try { map.fitBounds(b, { maxZoom: maxZoom }); } catch (e2) {} }
+  }
+
+  function allPoints() {
+    var pts = [];
+    visibleIds().forEach(function (k) { var s = sailors[k]; pts.push([s.b.la, s.b.lo], [s.w.la, s.w.lo]); });
+    return pts;
+  }
+
+  function fitAll() {
+    var pts = allPoints();
+    if (!pts.length) return;
+    flyBounds(pts, 7, 1.6);
+  }
+
+  function styleMarkers() {
+    var cur = mode === 'game' ? order[idx] : null;
+    visibleIds().forEach(function (k) {
+      var s = sailors[k];
+      var isCur = k === cur, done = mode === 'game' && order.indexOf(k) > -1 && order.indexOf(k) < idx;
+      var op = mode !== 'game' ? 1 : isCur ? 1 : done ? 0.5 : 0.22;
+      [['mb', 'b'], ['mw', 'w']].forEach(function (p) {
+        var m = s[p[0]]; if (!m) return;
+        m.setOpacity(op);
+        m.setZIndexOffset(isCur ? 1000 : 0);
+        var el = m.getElement() && m.getElement().querySelector('.flag');
+        if (el) {
+          el.classList.remove('drop');
+          var hot = isCur && ((p[1] === 'b' && sub === 0) || (p[1] === 'w' && sub === 1) || sub === 2);
+          el.classList.toggle('hot', hot);
+        }
+      });
+      if (s.line) { map.removeLayer(s.line); s.line = null; }
+      if (isCur && sub === 2) {
+        s.line = L.polyline([[s.b.la, s.b.lo], [s.w.la, s.w.lo]], { color: '#14202b', weight: 3, opacity: .7, dashArray: '2 10', lineCap: 'round' }).addTo(map);
+      }
+    });
+  }
+
+  function flyToPoint(la, lo, z) {
+    // Put the point at about 68% across, clear of the card on the left.
+    var size = map.getSize();
+    var cardRight = $('card').offsetLeft + $('card').offsetWidth;
+    var targetX = Math.max(size.x * 0.68, cardRight + (size.x - cardRight) / 2);
+    var p = map.project([la, lo], z).subtract([targetX - size.x / 2, 0]);
+    try { map.flyTo(map.unproject(p, z), z, { duration: 2.4 }); } catch (e) { map.setView([la, lo], z); }
+  }
+
+  function fillCard(s, n, total) {
+    $('ckicker').textContent = 'Mystery sailor ' + n + ' of ' + total;
+    $('ebp').textContent = s.b.p || 'Somewhere good';
+    $('ebt').textContent = s.b.t;
+    $('ewp').textContent = s.w.p || 'Somewhere grim';
+    $('ewt').textContent = s.w.t;
+  }
+
+  function show() {
+    var lobby = mode === 'lobby', game = mode === 'game', chart = mode === 'chart';
+    $('title').classList.toggle('gone', game);
+    $('qr').classList.toggle('gone', !(lobby && showQR));
+    $('card').classList.toggle('gone', !game);
+    if (lobby) {
+      $('tkicker').textContent = 'Best and worst';
+      $('th1').textContent = 'Where have you sailed?';
+      $('tp').textContent = 'Scan the code and plant two flags. No names. The room has to guess who.';
+    }
+    if (chart) {
+      var n = visibleIds().length;
+      $('tkicker').textContent = 'The room’s chart';
+      $('th1').textContent = n + (n === 1 ? ' sailor' : ' sailors') + ', ' + (2 * n) + ' flags';
+      $('tp').textContent = 'Every best and every worst, all in one place.';
+    }
+    styleMarkers();
+    if (game) {
+      var s = sailors[order[idx]];
+      fillCard(s, idx + 1, order.length);
+      $('eb').classList.toggle('compact', sub > 0);
+      $('ew').hidden = sub < 1;
+      $('ew').classList.toggle('compact', sub > 1);
+      $('guess').hidden = sub < 2;
+      requestAnimationFrame(function () {
+        if (sub === 0) flyToPoint(s.b.la, s.b.lo, 8);
+        else if (sub === 1) flyToPoint(s.w.la, s.w.lo, 8);
+        else flyBounds([[s.b.la, s.b.lo], [s.w.la, s.w.lo]], 8, 2.2);
+      });
+    } else {
+      setTimeout(fitAll, 60);
+    }
+    drawBar();
+  }
+
+  function shuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+
+  function start() {
+    var ids = visibleIds();
+    if (!ids.length) { toast('Nobody’s in yet. Give them a minute.'); return; }
+    order = shuffle(ids); idx = 0; sub = 0; mode = 'game'; show();
+  }
+
+  function next() {
+    if (mode === 'lobby') return start();
+    if (mode === 'chart') return;
+    if (sub < 2) { sub++; return show(); }
+    if (idx < order.length - 1) { idx++; sub = 0; return show(); }
+    mode = 'chart'; show();
+  }
+  function prev() {
+    if (mode === 'chart') { if (order.length) { mode = 'game'; idx = order.length - 1; sub = 2; show(); } else { mode = 'lobby'; show(); } return; }
+    if (mode !== 'game') return;
+    if (sub > 0) { sub--; return show(); }
+    if (idx > 0) { idx--; sub = 2; return show(); }
+    mode = 'lobby'; show();
+  }
+  function jumpTo(id) {
+    if (mode !== 'game') { if (order.indexOf(id) < 0) order = shuffle(visibleIds()); mode = 'game'; }
+    var i = order.indexOf(id); if (i < 0) return;
+    idx = i; sub = 0; show();
+  }
+  function hideCurrent() {
+    if (mode !== 'game') return;
+    var id = order[idx]; hidden[id] = 1;
+    try { localStorage.setItem(HKEY, JSON.stringify(hidden)); } catch (e) {}
+    placeMarkers(sailors[id], false);
+    order.splice(idx, 1); updateCount();
+    if (!order.length) { mode = 'lobby'; return show(); }
+    if (idx >= order.length) { mode = 'chart'; return show(); }
+    sub = 0; show();
+    toast('Hidden. On to the next one.');
+  }
+  function toggleQR() { if (mode === 'lobby') { showQR = !showQR; show(); } else { mode = 'lobby'; showQR = true; show(); } }
+  function chart() { mode = 'chart'; show(); }
+  function fullscreen() {
+    if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(function () {});
+  }
+
+  var toastTimer = null;
+  function toast(t) { var el = $('toast'); el.textContent = t; el.classList.remove('gone'); clearTimeout(toastTimer); toastTimer = setTimeout(function () { el.classList.add('gone'); }, 2600); }
+
+  function btn(label, fn, primary) {
+    var b = document.createElement('button'); b.textContent = label; b.type = 'button';
+    if (primary) b.className = 'primary';
+    b.addEventListener('click', function (e) { e.currentTarget.blur(); fn(); });
+    return b;
+  }
+  function drawBar() {
+    var bar = $('bar'); bar.innerHTML = '';
+    if (mode === 'lobby') {
+      bar.appendChild(btn(showQR ? 'Hide QR' : 'Show QR', toggleQR));
+      bar.appendChild(btn('Chart', chart));
+      bar.appendChild(btn('Start the guessing →', start, true));
+    } else if (mode === 'game') {
+      bar.appendChild(btn('QR', toggleQR));
+      bar.appendChild(btn('Hide', hideCurrent));
+      bar.appendChild(btn('←', prev));
+      bar.appendChild(btn(sub < 2 ? 'Next →' : (idx < order.length - 1 ? 'Next sailor →' : 'The whole chart →'), next, true));
+    } else {
+      bar.appendChild(btn('←', prev));
+      bar.appendChild(btn('QR', toggleQR));
+      bar.appendChild(btn('Play again', start, true));
+    }
+    bar.appendChild(btn('?', function () { $('help').hidden = !$('help').hidden; }));
+    bar.appendChild(btn('⛶', fullscreen));
+  }
+
+  // Controls dim after a few seconds without the mouse, so they don't sit on the projected picture.
+  var sleepTimer = null;
+  function wake() { $('bar').classList.remove('sleep'); clearTimeout(sleepTimer); sleepTimer = setTimeout(function () { $('bar').classList.add('sleep'); }, 4000); }
+  document.addEventListener('mousemove', wake); wake();
+
+  document.addEventListener('keydown', function (e) {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    var k = e.key;
+    if (k === 'ArrowRight' || k === 'PageDown' || k === ' ' || k === 'Enter') { e.preventDefault(); next(); }
+    else if (k === 'ArrowLeft' || k === 'PageUp' || k === 'Backspace') { e.preventDefault(); prev(); }
+    else if (k === 'q' || k === 'Q') toggleQR();
+    else if (k === 'c' || k === 'C') chart();
+    else if (k === 'h' || k === 'H') hideCurrent();
+    else if (k === 'f' || k === 'F') fullscreen();
+    else if (k === '?' || k === '/') $('help').hidden = !$('help').hidden;
+  });
+
+  window.addEventListener('resize', function () { if (mode !== 'game') { clearTimeout(fitTimer); fitTimer = setTimeout(fitAll, 300); } });
+
+  show();
+
+  if (DEMO) {
+    // Local-only sample sailors so the screen can be tried without phones. Never sent anywhere.
+    $('demo').hidden = false; setLive(true, 'demo');
+    var samples = [
+      { b: { la: 49.955, lo: -6.336, p: 'Isles of Scilly', t: 'Anchored off Tresco after a perfect overnight from Falmouth' },
+        w: { la: 45.6, lo: -5.4, p: 'Bay of Biscay', t: 'January delivery, force 8 and the autopilot packed up' } },
+      { b: { la: 17.004, lo: -61.763, p: 'English Harbour, Antigua', t: 'Race week. Warm wind, cold beer' },
+        w: { la: 58.72, lo: -3.13, p: 'Pentland Firth', t: 'Wind against tide. Felt like a washing machine' } },
+      { b: { la: 43.8, lo: 15.3, p: 'Kornati, Croatia', t: 'Two weeks island hopping with my family' },
+        w: { la: 51.02, lo: 1.45, p: 'Dover Strait', t: 'Crossing the lanes in thick fog' } },
+      { b: { la: 68.23, lo: 14.56, p: 'Lofoten', t: 'Midnight sun, flat water, whales off the bow' },
+        w: { la: 50.49, lo: -2.45, p: 'Portland Race', t: 'Cut the corner to save an hour. Did not save an hour' } }
+    ];
+    samples.forEach(function (x, i) {
+      setTimeout(function () { upsert({ id: 'demo' + i, ts: i + 1, b: x.b, w: x.w }, true); }, 900 + i * 1100);
+    });
+  } else {
+    connect();
+  }
+})();
+</script>
+</body>
+</html>
